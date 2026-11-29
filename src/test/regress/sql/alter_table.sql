@@ -3741,6 +3741,20 @@ alter table tgen.tpkey add constraint chk_gen check (pg_datum_image_equal(a, 1))
 alter table tgen.tpkey alter a add generated using constraint chk_gen stored;
 drop table tgen.tfkey;
 
+-- also check this for self-referencing foreign keys
+-- referencing side is not ok
+create table tgen.tree(a int, id int unique,
+                       parent_id int references tgen.tree(id) on update cascade);
+alter table tgen.tree add constraint k check (pg_datum_image_equal(parent_id, a));
+alter table tgen.tree alter parent_id add generated using constraint k stored;
+drop table tgen.tree;
+-- referenced side is ok
+create table tgen.tree(a int, id int unique,
+    parent_id int references tgen.tree(id) on update cascade);
+alter table tgen.tree add constraint k check (pg_datum_image_equal(id, a));
+alter table tgen.tree alter id add generated using constraint k stored;
+drop table tgen.tree;
+
 drop table tgen.tpkey;
 
 -- some GUCs affect how values are represented at deparse time: ensure we can

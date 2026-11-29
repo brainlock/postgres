@@ -9620,18 +9620,44 @@ checkDependenciesForAddGenStored(Relation rel,
 						elog(ERROR, "cache lookup failed for constraint %u", foundObject.objectId);
 					con = (Form_pg_constraint) GETSTRUCT(conTup);
 
-					if (con->conrelid == RelationGetRelid(rel) &&
-						con->contype == CONSTRAINT_FOREIGN &&
-						(con->confupdtype == FKCONSTR_ACTION_SETNULL ||
-						 con->confupdtype == FKCONSTR_ACTION_SETDEFAULT ||
-						 con->confupdtype == FKCONSTR_ACTION_CASCADE ||
-						 con->confdeltype == FKCONSTR_ACTION_SETNULL ||
-						 con->confdeltype == FKCONSTR_ACTION_SETDEFAULT))
-						ereport(ERROR,
-								errcode(ERRCODE_OBJECT_NOT_IN_PREREQUISITE_STATE),
-								errmsg("cannot convert column \"%s\" to generated", colName),
-								errdetail("Column \"%s\" is part of a foreign key with a restricted ON DELETE / ON UPDATE action.",
-										  colName));
+					/*
+					 * Some fk actions are forbidden if a stored generated
+					 * column is on the referencing side of a foreign key
+					 * (conrelid, conkey).
+					 */
+					if (con->contype == CONSTRAINT_FOREIGN &&
+						con->conrelid == RelationGetRelid(rel))
+					{
+						AttrNumber	conkey[INDEX_MAX_KEYS];
+						AttrNumber	confkey[INDEX_MAX_KEYS];
+						int			numfkeys;
+						bool		attnum_is_referencing;
+
+						DeconstructFkConstraintRow(conTup, &numfkeys, conkey, confkey,
+												   NULL, NULL, NULL, NULL, NULL);
+
+						attnum_is_referencing = false;
+						for (int i = 0; i < numfkeys; i++)
+						{
+							if (attnum == conkey[i])
+							{
+								attnum_is_referencing = true;
+								break;
+							}
+						}
+
+						if (attnum_is_referencing &&
+							(con->confupdtype == FKCONSTR_ACTION_SETNULL ||
+							 con->confupdtype == FKCONSTR_ACTION_SETDEFAULT ||
+							 con->confupdtype == FKCONSTR_ACTION_CASCADE ||
+							 con->confdeltype == FKCONSTR_ACTION_SETNULL ||
+							 con->confdeltype == FKCONSTR_ACTION_SETDEFAULT))
+							ereport(ERROR,
+									errcode(ERRCODE_OBJECT_NOT_IN_PREREQUISITE_STATE),
+									errmsg("cannot convert column \"%s\" to generated", colName),
+									errdetail("Column \"%s\" is part of a foreign key with a restricted ON DELETE / ON UPDATE action.",
+											  colName));
+					}
 
 					ReleaseSysCache(conTup);
 					break;
