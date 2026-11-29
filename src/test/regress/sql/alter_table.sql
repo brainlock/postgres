@@ -3676,6 +3676,17 @@ alter table tgen.t1 alter column b
     add generated using constraint chk_gen stored;
 rollback;
 
+-- check that we don't accidentally reject the operation when the trigger is
+-- on another table, but the column we're mutating is referenced indirectly
+create table tgen.coords(x int, y int);
+create table tgen.samples(n int, pt tgen.coords);
+create trigger inspect_pt before update on tgen.samples for each row
+    when ((new.pt).y is null) execute function suppress_redundant_updates_trigger();
+alter table tgen.coords add constraint k check (pg_datum_image_equal(y, x+1));
+alter table tgen.coords alter y add generated using constraint k stored;
+drop table tgen.samples;
+drop table tgen.coords;
+
 -- not allowed on a typed table
 create type tgen.ttype as (a int);
 create table tgen.ttab of tgen.ttype;

@@ -786,7 +786,7 @@ static void ATPrepAddGenStored(Relation rel, AlterTableCmd *cmd, bool recurse, b
 static void checkDependenciesForAddGenStored(Relation rel,
 											 AttrNumber attnum,
 											 const char *colName);
-static char *checkTriggerQualForAddGenStored(Oid trigger_oid,
+static char *checkTriggerQualForAddGenStored(Oid trigger_oid, Oid relid,
 											 int varno, AttrNumber attnum);
 static Node *findUsableConstraintForAddGenStored(Relation rel,
 												 AttrNumber attnum,
@@ -9667,6 +9667,7 @@ checkDependenciesForAddGenStored(Relation rel,
 					char	   *invalidTrg;
 
 					invalidTrg = checkTriggerQualForAddGenStored(foundObject.objectId,
+																 RelationGetRelid(rel),
 																 PRS2_NEW_VARNO,
 																 attnum);
 
@@ -9714,6 +9715,7 @@ checkDependenciesForAddGenStored(Relation rel,
 					char	   *invalidTrg;
 
 					invalidTrg = checkTriggerQualForAddGenStored(foundObject.objectId,
+																 RelationGetRelid(rel),
 																 PRS2_NEW_VARNO,
 																 InvalidAttrNumber);
 
@@ -9743,7 +9745,7 @@ checkDependenciesForAddGenStored(Relation rel,
  * trigger (so the caller can use it in the error message), NULL otherwise.
  */
 static char *
-checkTriggerQualForAddGenStored(Oid trigger_oid, int varno, AttrNumber attnum)
+checkTriggerQualForAddGenStored(Oid trigger_oid, Oid relid, int varno, AttrNumber attnum)
 {
 	Relation	pg_trigger;
 	HeapTuple	tup;
@@ -9760,7 +9762,8 @@ checkTriggerQualForAddGenStored(Oid trigger_oid, int varno, AttrNumber attnum)
 
 	trg = (Form_pg_trigger) GETSTRUCT(tup);
 
-	if (TRIGGER_FOR_BEFORE(trg->tgtype) &&
+	if (trg->tgrelid == relid &&
+		TRIGGER_FOR_BEFORE(trg->tgtype) &&
 		(TRIGGER_FOR_UPDATE(trg->tgtype) ||
 		 TRIGGER_FOR_INSERT(trg->tgtype)))
 	{
