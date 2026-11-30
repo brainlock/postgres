@@ -3814,6 +3814,16 @@ alter table tgen.t_missingval add constraint chk_gen
 insert into tgen.t_missingval (a, b) values (5, 10);
 alter table tgen.t_missingval alter b add generated using constraint chk_gen stored;
 
+-- invalid: the expression is not the same anymore as when the constraint was
+-- added
+create function tgen.val(anyelement) returns int language sql immutable as 'select 1';
+create table tgen.probe(a int, b int, constraint chk_gen check (pg_datum_image_equal(b, tgen.val(a))));
+create function tgen.val(int) returns int language sql immutable as 'select 2';
+alter table tgen.probe alter b add generated using constraint chk_gen stored;
+drop table tgen.probe;
+drop function tgen.val(int);
+drop function tgen.val(anyelement);
+
 -- intentionally left behind for pg_dump/pg_restore tests
 create table tgen.t_simple (a int, b int not null);
 insert into tgen.t_simple (a, b) values (1, 2), (2, 3);

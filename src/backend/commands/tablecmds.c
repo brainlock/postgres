@@ -10007,6 +10007,7 @@ ATExecAddGeneratedStored(AlteredTableInfo *tab,
 	ObjectAddress address;
 	Relation	pg_attribute;
 	Node	   *foundConstraintExpr;
+	CookedConstraint *newCookedConstraint;
 	AddGenConstrError reason;
 	Node	   *newRawDefExpr;
 	RawColumnDefault *rawDefault;
@@ -10138,6 +10139,21 @@ ATExecAddGeneratedStored(AlteredTableInfo *tab,
 		ereport(ERROR,
 				(errcode(ERRCODE_INTERNAL_ERROR),
 				 errmsg_internal("cannot store constraint as default value")));
+
+	/*
+	 * Make sure we got back the same expression used in the constraint. It
+	 * could happen, for instance, that a function used in the expression
+	 * resolves to a different OID now than it did when the constraint was
+	 * created.
+	 */
+	newCookedConstraint = linitial(cookedResult);
+	if (!equal(newCookedConstraint->expr, foundConstraintExpr))
+		ereport(ERROR,
+				errcode(ERRCODE_OBJECT_NOT_IN_PREREQUISITE_STATE),
+				errmsg("cannot convert column \"%s\" to generated", colName),
+				errdetail("The constraint expression has changed since the constraint \"%s\" was created.",
+						  def->conname),
+				errhint("Check that the types used in the expression are still the same, and no overloads were added."));
 
 	InvokeObjectPostAlterHook(RelationRelationId,
 							  RelationGetRelid(rel), attnum);

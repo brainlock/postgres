@@ -5784,6 +5784,18 @@ alter table tgen.t_missingval alter b add generated using constraint chk_gen sto
 ERROR:  cannot convert column "b" to generated
 DETAIL:  Cannot ensure that column "b" of relation "t_missingval" has been completely backfilled.
 HINT:  Drop the column and create it again without a DEFAULT value.
+-- invalid: the expression is not the same anymore as when the constraint was
+-- added
+create function tgen.val(anyelement) returns int language sql immutable as 'select 1';
+create table tgen.probe(a int, b int, constraint chk_gen check (pg_datum_image_equal(b, tgen.val(a))));
+create function tgen.val(int) returns int language sql immutable as 'select 2';
+alter table tgen.probe alter b add generated using constraint chk_gen stored;
+ERROR:  cannot convert column "b" to generated
+DETAIL:  The constraint expression has changed since the constraint "chk_gen" was created.
+HINT:  Check that the types used in the expression are still the same, and no overloads were added.
+drop table tgen.probe;
+drop function tgen.val(int);
+drop function tgen.val(anyelement);
 -- intentionally left behind for pg_dump/pg_restore tests
 create table tgen.t_simple (a int, b int not null);
 insert into tgen.t_simple (a, b) values (1, 2), (2, 3);
