@@ -9587,27 +9587,34 @@ checkDependenciesForAddGenStored(Relation rel,
 				}
 			case AttrDefaultRelationId:
 				{
+					AttrNumber	referencing;
 					ObjectAddress col = GetAttrDefaultColumnAddress(foundObject.objectId);
 
+					/*
+					 * Ignore the column's own default expression. We handle
+					 * sequences above, and for a column which is already a
+					 * generated column we should never get here.
+					 */
 					if (col.objectId == RelationGetRelid(rel) &&
 						col.objectSubId == attnum)
-					{
-						/*
-						 * Ignore the column's own default expression. We
-						 * handle sequences above, and for a column which is
-						 * already a generated column we should never get
-						 * here.
-						 */
-					}
-					else
-					{
+						break;
+
+					if (col.objectSubId <= InvalidAttrNumber ||
+						col.objectSubId > MaxAttrNumber)
+						ereport(ERROR,
+								(errcode(ERRCODE_INTERNAL_ERROR),
+								 errmsg_internal("invalid attribute number: %d",
+												 col.objectSubId)));
+
+					referencing = (AttrNumber) col.objectSubId;
+
+					if (get_attgenerated(col.objectId, referencing))
 						ereport(ERROR,
 								(errcode(ERRCODE_OBJECT_NOT_IN_PREREQUISITE_STATE),
 								 errmsg("cannot convert column \"%s\" to generated", colName),
 								 errdetail("Column \"%s\" is referenced by generated column \"%s\".",
 										   colName,
 										   get_attname(col.objectId, col.objectSubId, false))));
-					}
 					break;
 				}
 			case ConstraintRelationId:

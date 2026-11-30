@@ -3617,6 +3617,13 @@ create table tgen.t2 (a int, b int generated always as (c + 1), c int);
 alter table tgen.t2 add constraint chk_gen check (pg_datum_image_equal(c, 1));
 alter table tgen.t2 alter column c add generated using constraint chk_gen stored;
 drop table tgen.t2;
+-- ... but check that we don't accidentally bail on references in
+-- default values. These aren't a problem.
+create table tgen.t2 (a int, b int, c int);
+alter table tgen.t2 alter c set default ((null::tgen.t2).b);
+alter table tgen.t2 add constraint chk_gen check (pg_datum_image_equal(b, a+1));
+alter table tgen.t2 alter b add generated using constraint chk_gen stored;
+drop table tgen.t2;
 
 -- invalid: c references another generated column
 create table tgen.t2 (a int, b int generated always as (a + 1), c int);
