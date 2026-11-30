@@ -9425,12 +9425,10 @@ ATExecSetExpression(AlteredTableInfo *tab, Relation rel, const char *colName,
 }
 
 /*
- * Preparation phase for
- *
  * ALTER COLUMN col ADD GENERATED USING CONSTRAINT name STORED
  *
- * In an inheritance hierarchy, it is only valid to alter the type of the
- * whole hierarchy at once.
+ * In phase 2, we need to enforce that the generated state of a column is
+ * changed at once for the whole inheritance hierarchy.
  */
 static void
 ATPrepAddGenStored(Relation rel, AlterTableCmd *cmd, bool recurse, bool recursing)
