@@ -5578,6 +5578,13 @@ alter table tgen.t2 alter c set default ((null::tgen.t2).b);
 alter table tgen.t2 add constraint chk_gen check (pg_datum_image_equal(b, a+1));
 alter table tgen.t2 alter b add generated using constraint chk_gen stored;
 drop table tgen.t2;
+-- check that we don't accidentally bail on references by another table's
+-- stored generated columns. These are allowed by CREATE TABLE.
+create table tgen.coords(x int, y int, constraint chk_gen check (pg_datum_image_equal(y, x+1)));
+create table tgen.samples(n int, pt tgen.coords, sample_y int generated always as ((pt).y) stored);
+alter table tgen.coords alter y add generated using constraint chk_gen stored;
+drop table tgen.samples;
+drop table tgen.coords;
 -- invalid: c references another generated column
 create table tgen.t2 (a int, b int generated always as (a + 1), c int);
 alter table tgen.t2 add constraint chk_gen check (pg_datum_image_equal(c, b + 1));

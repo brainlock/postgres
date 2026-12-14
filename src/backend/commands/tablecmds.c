@@ -9637,6 +9637,13 @@ checkDependenciesForAddGenStored(Relation rel,
 					ObjectAddress col = GetAttrDefaultColumnAddress(foundObject.objectId);
 
 					/*
+					 * Ignore other table's columns. These are allowed by
+					 * CREATE TABLE.
+					 */
+					if (col.objectId != RelationGetRelid(rel))
+						break;
+
+					/*
 					 * Ignore the column's own default expression. We handle
 					 * sequences above, and for a column which is already a
 					 * generated column we should never get here.
