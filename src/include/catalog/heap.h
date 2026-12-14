@@ -141,6 +141,13 @@ extern Node *cookDefault(ParseState *pstate,
 						 const char *attname,
 						 char attgenerated);
 
+extern Node *processExprForDefault(ParseState *pstate,
+								   Node *expr,
+								   Oid atttypid,
+								   int32 atttypmod,
+								   const char *attname,
+								   char attgenerated);
+
 extern void DeleteRelationTuple(Oid relid);
 extern void DeleteAttributeTuples(Oid relid);
 extern void DeleteSystemAttributeTuples(Oid relid);

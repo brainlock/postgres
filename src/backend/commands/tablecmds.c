@@ -9993,6 +9993,9 @@ ATExecAddGeneratedStored(AlteredTableInfo *tab,
 	Relation	pg_attribute;
 	Node	   *foundConstraintExpr;
 	AddGenConstrError reason;
+	ParseState *pstate;
+	ParseNamespaceItem *nsitem;
+	Node	   *newCookedDefaultExpr;
 	Oid			newDefaultOid;
 
 	Assert(def->raw_expr == NULL);
@@ -10085,6 +10088,26 @@ ATExecAddGeneratedStored(AlteredTableInfo *tab,
 				errdetail("Could not find CHECK constraint \"%s\".", def->conname));
 	}
 
+	pstate = make_parsestate(NULL);
+	nsitem = addRangeTableEntryForRelation(pstate,
+										   rel,
+										   AccessShareLock,
+										   NULL,
+										   false,
+										   true);
+	addNSItemToQuery(pstate, nsitem, true, true, true);
+
+	/*
+	 * Note: we are relying on the already cooked constraint expression to
+	 * have rejected things (window functions, aggregates, etc) that cannot be
+	 * used in a default expression.
+	 */
+	newCookedDefaultExpr = processExprForDefault(pstate, foundConstraintExpr,
+												 attTup->atttypid,
+												 attTup->atttypmod,
+												 colName,
+												 true /* attgenerated */ );
+
 	/* Mark as generated stored in pg_attribute */
 	pg_attribute = table_open(AttributeRelationId, RowExclusiveLock);
 	attTup->attgenerated = ATTRIBUTE_GENERATED_STORED;
@@ -10103,7 +10126,8 @@ ATExecAddGeneratedStored(AlteredTableInfo *tab,
 	RemoveAttrDefault(RelationGetRelid(rel), attnum, DROP_RESTRICT,
 					  false, false);
 
-	newDefaultOid = StoreAttrDefault(rel, attnum, foundConstraintExpr, false /* is_internal */ );
+	newDefaultOid = StoreAttrDefault(rel, attnum, newCookedDefaultExpr,
+									 false /* is_internal */ );
 
 	if (!OidIsValid(newDefaultOid))
 		ereport(ERROR,

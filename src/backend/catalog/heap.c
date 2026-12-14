@@ -3682,6 +3682,29 @@ cookDefault(ParseState *pstate,
 	 */
 	expr = transformExpr(pstate, raw_default, attgenerated ? EXPR_KIND_GENERATED_COLUMN : EXPR_KIND_COLUMN_DEFAULT);
 
+	expr = processExprForDefault(pstate, expr, atttypid, atttypmod, attname, attgenerated);
+
+	/*
+	 * Finally, take care of collations in the finished expression.
+	 */
+	assign_expr_collations(pstate, expr);
+
+	return expr;
+}
+
+/*
+ * Used by cookDefault(), as well as by ATExecAddGeneratedStored to transform
+ * and already cooked expression from a CHECK constraint to a default
+ * expression.
+ */
+Node *
+processExprForDefault(ParseState *pstate,
+					  Node *expr,
+					  Oid atttypid,
+					  int32 atttypmod,
+					  const char *attname,
+					  char attgenerated)
+{
 	if (attgenerated)
 	{
 		/* Disallow refs to other generated columns */
@@ -3730,11 +3753,6 @@ cookDefault(ParseState *pstate,
 							format_type_be(type_id)),
 					 errhint("You will need to rewrite or cast the expression.")));
 	}
-
-	/*
-	 * Finally, take care of collations in the finished expression.
-	 */
-	assign_expr_collations(pstate, expr);
 
 	return expr;
 }
