@@ -491,7 +491,7 @@ static const SchemaQuery Query_for_constraint_of_table_not_validated = {
 
 static const SchemaQuery Query_for_check_constraint_of_table = {
 	.catname = "pg_catalog.pg_constraint con, pg_catalog.pg_class c1",
-	.selcondition = "con.conrelid=c1.oid and con.contype='c'",
+	.selcondition = "con.conrelid=c1.oid and con.contype='c' and con.convalidated",
 	.result = "con.conname",
 	.refname = "c1.relname",
 	.refviscondition = "pg_catalog.pg_table_is_visible(c1.oid)",
