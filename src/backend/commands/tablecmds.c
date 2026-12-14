@@ -10095,6 +10095,21 @@ ATExecAddGeneratedStored(AlteredTableInfo *tab,
 				errdetail("Could not find CHECK constraint \"%s\".", def->conname));
 	}
 
+	/* Mark as generated stored in pg_attribute */
+	pg_attribute = table_open(AttributeRelationId, RowExclusiveLock);
+	attTup->attgenerated = ATTRIBUTE_GENERATED_STORED;
+	CatalogTupleUpdate(pg_attribute, &tuple->t_self, tuple);
+	table_close(pg_attribute, RowExclusiveLock);
+
+	/* Make above changes visible */
+	CommandCounterIncrement();
+
+	/*
+	 * Now prepare the expression tree from the constraint, checking that it
+	 * is valid for usage in a default expression. It's important to do this
+	 * after having marked the attr as generated, otherwise we wouldn't detect
+	 * self references.
+	 */
 	pstate = make_parsestate(NULL);
 	nsitem = addRangeTableEntryForRelation(pstate,
 										   rel,
@@ -10113,18 +10128,17 @@ ATExecAddGeneratedStored(AlteredTableInfo *tab,
 												 attTup->atttypid,
 												 attTup->atttypmod,
 												 colName,
-												 true /* attgenerated */ );
+												 ATTRIBUTE_GENERATED_STORED);
 
-	/* Mark as generated stored in pg_attribute */
-	pg_attribute = table_open(AttributeRelationId, RowExclusiveLock);
-	attTup->attgenerated = ATTRIBUTE_GENERATED_STORED;
-	CatalogTupleUpdate(pg_attribute, &tuple->t_self, tuple);
-	table_close(pg_attribute, RowExclusiveLock);
+	/* We should never get NULL here, but let's be safe. */
+	if (newCookedDefaultExpr == NULL)
+		ereport(ERROR,
+				(errcode(ERRCODE_INTERNAL_ERROR),
+				 errmsg_internal("cannot transform check constraint expression into a default value")));
+
+	free_parsestate(pstate);
 
 	heap_freetuple(tuple);
-
-	/* Make above changes visible */
-	CommandCounterIncrement();
 
 	/*
 	 * Remove previous default value, if any, and store the new generator

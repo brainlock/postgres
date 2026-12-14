@@ -3684,17 +3684,12 @@ cookDefault(ParseState *pstate,
 
 	expr = processExprForDefault(pstate, expr, atttypid, atttypmod, attname, attgenerated);
 
-	/*
-	 * Finally, take care of collations in the finished expression.
-	 */
-	assign_expr_collations(pstate, expr);
-
 	return expr;
 }
 
 /*
  * Used by cookDefault(), as well as by ATExecAddGeneratedStored to transform
- * and already cooked expression from a CHECK constraint to a default
+ * an already cooked expression from a CHECK constraint to a default
  * expression.
  */
 Node *
@@ -3753,6 +3748,11 @@ processExprForDefault(ParseState *pstate,
 							format_type_be(type_id)),
 					 errhint("You will need to rewrite or cast the expression.")));
 	}
+
+	/*
+	 * Finally, take care of collations in the finished expression.
+	 */
+	assign_expr_collations(pstate, expr);
 
 	return expr;
 }

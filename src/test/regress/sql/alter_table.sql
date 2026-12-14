@@ -3638,6 +3638,25 @@ alter table tgen.t2 add constraint chk_gen check (pg_datum_image_equal(c, b + 1)
 alter table tgen.t2 alter column c add generated using constraint chk_gen stored;
 drop table tgen.t2;
 
+-- invalid: the expression references the column itself
+begin;
+alter table tgen.t1 add constraint chk_gen check (pg_datum_image_equal(b, b*1));
+alter table tgen.t1 alter b add generated using constraint chk_gen stored;
+rollback;
+begin;
+alter table tgen.t1 add constraint chk_gen check (pg_datum_image_equal(b, (row(t1.*)::tgen.t1).b));
+alter table tgen.t1 alter b add generated using constraint chk_gen stored;
+rollback;
+
+-- the generation expression gets the same collations as with CREATE TABLE
+create table tgen.t_coll(a varchar(10), b varchar(10));
+alter table tgen.t_coll add constraint chk_gen check (pg_datum_image_equal(b, lower(a)::varchar));
+alter table tgen.t_coll alter b add generated using constraint chk_gen stored;
+create table tgen.t_coll_ref(a varchar(10), b varchar(10) generated always as (lower(a)::varchar) stored);
+select (select adbin from pg_attrdef where adrelid = 'tgen.t_coll'::regclass) =
+        (select adbin from pg_attrdef where adrelid = 'tgen.t_coll_ref'::regclass) as same_tree;
+drop table tgen.t_coll, tgen.t_coll_ref;
+
 -- invalid: b is referenced in a partition key
 create table tgen.t2 (a int, b int not null) partition by hash (b);
 alter table tgen.t2 add constraint chk_gen check (pg_datum_image_equal(b, a + 1));
