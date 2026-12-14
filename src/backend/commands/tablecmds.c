@@ -794,7 +794,6 @@ static Node *findUsableConstraintForAddGenStored(Relation rel,
 												 const char *conname,
 												 AddGenConstrError *reason);
 static Node *matchDatumImageEqualOnVar(Node *expr, AttrNumber attnum);
-static Node *reconstructRawExpr(Relation rel, Node *cookedExpr);
 static ObjectAddress ATExecAddGeneratedStored(AlteredTableInfo *tab,
 											  Relation rel,
 											  const char *colName,
@@ -9969,67 +9968,6 @@ matchDatumImageEqualOnVar(Node *expr, AttrNumber attnum)
 }
 
 /*
- * Reconstruct a raw expression from a given cooked expression by deparsing it
- * and running it through raw_parser().
- */
-static Node *
-reconstructRawExpr(Relation rel, Node *cookedExpr)
-{
-	char	   *deparsedExpr;
-	List	   *ctx,
-			   *parseResult;
-	int			nestLevel;
-
-	/*
-	 * Some GUCs affect how values are represented in the deparsed tree. Make
-	 * sure they're set such that we don't lose information in the round-trip
-	 * through deparse_expression / raw_parser.
-	 */
-	nestLevel = NewGUCNestLevel();
-
-	(void) set_config_option("datestyle", "ISO",
-							 PGC_USERSET, PGC_S_SESSION,
-							 GUC_ACTION_SAVE, true, 0, false);
-	(void) set_config_option("extra_float_digits", "3",
-							 PGC_USERSET, PGC_S_SESSION,
-							 GUC_ACTION_SAVE, true, 0, false);
-
-	ctx = deparse_context_for(RelationGetRelationName(rel),
-							  RelationGetRelid(rel));
-
-	deparsedExpr = deparse_expression(cookedExpr, ctx, false, false);
-
-	parseResult = raw_parser(deparsedExpr, RAW_PARSE_PLPGSQL_EXPR);
-	if (list_length(parseResult) != 1)
-		ereport(ERROR,
-				(errcode(ERRCODE_INTERNAL_ERROR),
-				 errmsg_internal("cannot re-parse constraint expr into a raw expression")));
-
-	if (IsA(linitial(parseResult), RawStmt))
-	{
-		RawStmt    *stmt = linitial(parseResult);
-
-		if (IsA(stmt->stmt, SelectStmt))
-		{
-			SelectStmt *select = (SelectStmt *) stmt->stmt;
-
-			if (list_length(select->targetList) == 1 &&
-				IsA(linitial(select->targetList), ResTarget))
-			{
-				ResTarget  *resTarget = linitial(select->targetList);
-
-				AtEOXact_GUC(true, nestLevel);
-				return resTarget->val;
-			}
-		}
-	}
-
-	ereport(ERROR,
-			errcode(ERRCODE_INTERNAL_ERROR),
-			errmsg_internal("re-parsed expr does not match the expected structure"));
-}
-
-/*
  * ALTER COLUMN col ADD GENERATED USING CONSTRAINT name STORED
  *
  * Change a regular column into a stored generated column without a table
@@ -10054,11 +9992,8 @@ ATExecAddGeneratedStored(AlteredTableInfo *tab,
 	ObjectAddress address;
 	Relation	pg_attribute;
 	Node	   *foundConstraintExpr;
-	CookedConstraint *newCookedConstraint;
 	AddGenConstrError reason;
-	Node	   *newRawDefExpr;
-	RawColumnDefault *rawDefault;
-	List	   *cookedResult;
+	Oid			newDefaultOid;
 
 	Assert(def->raw_expr == NULL);
 	Assert(def->cooked_expr == NULL);
@@ -10161,9 +10096,6 @@ ATExecAddGeneratedStored(AlteredTableInfo *tab,
 	/* Make above changes visible */
 	CommandCounterIncrement();
 
-	/* Recover a raw parse tree for the expression found in the constraint */
-	newRawDefExpr = reconstructRawExpr(rel, foundConstraintExpr);
-
 	/*
 	 * Remove previous default value, if any, and store the new generator
 	 * expression.
@@ -10171,36 +10103,12 @@ ATExecAddGeneratedStored(AlteredTableInfo *tab,
 	RemoveAttrDefault(RelationGetRelid(rel), attnum, DROP_RESTRICT,
 					  false, false);
 
-	rawDefault = palloc0_object(RawColumnDefault);
-	rawDefault->attnum = attnum;
-	rawDefault->raw_default = newRawDefExpr;
-	rawDefault->generated = ATTRIBUTE_GENERATED_STORED;
+	newDefaultOid = StoreAttrDefault(rel, attnum, foundConstraintExpr, false /* is_internal */ );
 
-	cookedResult = AddRelationNewConstraints(rel, list_make1(rawDefault), NIL,
-											 false /* allow_merge */ ,
-											 true /* is_local */ ,
-											 false /* is_internal */ ,
-											 NULL /* queryString */ );
-
-	if (list_length(cookedResult) != 1)
+	if (!OidIsValid(newDefaultOid))
 		ereport(ERROR,
 				(errcode(ERRCODE_INTERNAL_ERROR),
 				 errmsg_internal("cannot store constraint as default value")));
-
-	/*
-	 * Make sure we got back the same expression used in the constraint. It
-	 * could happen, for instance, that a function used in the expression
-	 * resolves to a different OID now than it did when the constraint was
-	 * created.
-	 */
-	newCookedConstraint = linitial(cookedResult);
-	if (!equal(newCookedConstraint->expr, foundConstraintExpr))
-		ereport(ERROR,
-				errcode(ERRCODE_OBJECT_NOT_IN_PREREQUISITE_STATE),
-				errmsg("cannot convert column \"%s\" to generated", colName),
-				errdetail("The constraint expression has changed since the constraint \"%s\" was created.",
-						  def->conname),
-				errhint("Check that the types used in the expression are still the same, and no overloads were added."));
 
 	InvokeObjectPostAlterHook(RelationRelationId,
 							  RelationGetRelid(rel), attnum);
