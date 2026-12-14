@@ -294,7 +294,7 @@ WITH ( MODULUS <replaceable class="parameter">numeric_literal</replaceable>, REM
     </listitem>
    </varlistentry>
 
-   <varlistentry id="sql-altertable-desc-add-generated-always-stored-using-constraint">
+   <varlistentry id="sql-altertable-desc-add-generated-using-constraint">
     <term><literal>ADD GENERATED USING CONSTRAINT</literal></term>
     <listitem>
      <para>
@@ -322,9 +322,10 @@ WITH ( MODULUS <replaceable class="parameter">numeric_literal</replaceable>, REM
      </para>
 
      <para>
-      After this command has completed, <literal>column_name</literal> will be a
-      stored generated column with <literal>expr</literal> as its generation
-      expression.
+      After this command has completed,
+      <replaceable class="parameter">column_name</replaceable> will be a stored
+      generated column with <replaceable class="parameter">expr</replaceable>
+      as its generation expression.
      </para>
 
      <para>
