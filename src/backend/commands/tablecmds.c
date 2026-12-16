@@ -9506,7 +9506,7 @@ ATPrepAddGenStored(Relation rel, AlterTableCmd *cmd, bool recurse, bool recursin
 		HeapTuple	tuple;
 		Form_pg_attribute attTup;
 
-		tuple = SearchSysCacheCopyAttName(RelationGetRelid(rel), cmd->name);
+		tuple = SearchSysCacheAttName(RelationGetRelid(rel), cmd->name);
 		if (!HeapTupleIsValid(tuple))
 			ereport(ERROR,
 					errcode(ERRCODE_UNDEFINED_COLUMN),
@@ -9521,6 +9521,8 @@ ATPrepAddGenStored(Relation rel, AlterTableCmd *cmd, bool recurse, bool recursin
 					errmsg("cannot convert column \"%s\" to generated", cmd->name),
 					errdetail("Converting only part of a partitioning or inheritance hierarchy is not supported."),
 					errhint("Use this command on the root table without specifying ONLY."));
+
+		ReleaseSysCache(tuple);
 	}
 
 	/*
