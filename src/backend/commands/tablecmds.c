@@ -10010,7 +10010,6 @@ ATExecAddGeneratedStored(AlteredTableInfo *tab,
 	ParseState *pstate;
 	ParseNamespaceItem *nsitem;
 	Node	   *newCookedDefaultExpr;
-	Oid			newDefaultOid;
 
 	Assert(def->raw_expr == NULL);
 	Assert(def->cooked_expr == NULL);
@@ -10136,12 +10135,7 @@ ATExecAddGeneratedStored(AlteredTableInfo *tab,
 												 attTup->atttypmod,
 												 colName,
 												 ATTRIBUTE_GENERATED_STORED);
-
-	/* We should never get NULL here, but let's be safe. */
-	if (newCookedDefaultExpr == NULL)
-		ereport(ERROR,
-				(errcode(ERRCODE_INTERNAL_ERROR),
-				 errmsg_internal("cannot transform check constraint expression into a default value")));
+	Assert(newCookedDefaultExpr != NULL);
 
 	free_parsestate(pstate);
 
@@ -10154,13 +10148,8 @@ ATExecAddGeneratedStored(AlteredTableInfo *tab,
 	RemoveAttrDefault(RelationGetRelid(rel), attnum, DROP_RESTRICT,
 					  false, false);
 
-	newDefaultOid = StoreAttrDefault(rel, attnum, newCookedDefaultExpr,
-									 false /* is_internal */ );
-
-	if (!OidIsValid(newDefaultOid))
-		ereport(ERROR,
-				(errcode(ERRCODE_INTERNAL_ERROR),
-				 errmsg_internal("cannot store constraint as default value")));
+	(void) StoreAttrDefault(rel, attnum, newCookedDefaultExpr,
+							false /* is_internal */ );
 
 	InvokeObjectPostAlterHook(RelationRelationId,
 							  RelationGetRelid(rel), attnum);
