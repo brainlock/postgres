@@ -9474,7 +9474,8 @@ ATExecSetExpression(AlteredTableInfo *tab, Relation rel, const char *colName,
  * ALTER COLUMN col ADD GENERATED USING CONSTRAINT name STORED
  *
  * In phase 2, we need to enforce that the generated state of a column is
- * changed at once for the whole inheritance hierarchy.
+ * changed at once for the whole inheritance hierarchy. We assume that
+ * ATSimpleRecursion has already acquired a lock on all the inheritors.
  */
 static void
 ATPrepAddGenStored(Relation rel, AlterTableCmd *cmd, bool recurse, bool recursing)
@@ -9537,6 +9538,10 @@ ATPrepAddGenStored(Relation rel, AlterTableCmd *cmd, bool recurse, bool recursin
 		ListCell   *l_oid,
 				   *l_nparents;
 
+		/*
+		 * ATSimpleRecursion has already acquired a lock on all the
+		 * inheritors, so there's no need to do it again here.
+		 */
 		child_oids = find_all_inheritors(RelationGetRelid(rel), NoLock,
 										 &child_nparents);
 
