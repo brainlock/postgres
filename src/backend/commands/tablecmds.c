@@ -9559,8 +9559,8 @@ ATPrepAddGenStored(Relation rel, AlterTableCmd *cmd, bool recurse, bool recursin
 			if (!HeapTupleIsValid(tuple))
 				ereport(ERROR,
 						errcode(ERRCODE_UNDEFINED_COLUMN),
-						errmsg("column \"%s\" of relation \"%s\" does not exist",
-							   cmd->name, RelationGetRelationName(rel)));
+						errmsg_internal("cache lookup failed for column \"%s\" of relation %u",
+										cmd->name, childrelid));
 
 			attTup = (Form_pg_attribute) GETSTRUCT(tuple);
 
