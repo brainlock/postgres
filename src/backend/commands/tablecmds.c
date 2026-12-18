@@ -10053,13 +10053,18 @@ ATExecAddGeneratedStored(AlteredTableInfo *tab,
 				 errdetail("Column \"%s\" of relation \"%s\" is already a generated column.",
 						   colName, RelationGetRelationName(rel))));
 
+	/*
+	 * No other DDL creates a generated column which also has a fast default,
+	 * so let's reject it here too: we can't be sure that this state would be
+	 * handled correctly everywhere.
+	 */
 	if (attTup->atthasmissing)
 		ereport(ERROR,
 				(errcode(ERRCODE_OBJECT_NOT_IN_PREREQUISITE_STATE),
 				 errmsg("cannot convert column \"%s\" to generated", colName),
-				 errdetail("Cannot ensure that column \"%s\" of relation \"%s\" has been completely backfilled.",
+				 errdetail("Column \"%s\" of relation \"%s\" was added with a DEFAULT value that has not been applied to the table yet.",
 						   colName, RelationGetRelationName(rel)),
-				 errhint("Drop the column and create it again without a DEFAULT value.")));
+				 errhint("Rewrite the table first, for example with REPACK (CONCURRENTLY), or recreate the column without a DEFAULT value.")));
 
 	/*
 	 * This column might be referenced directly in a partition key, or through

@@ -3829,16 +3829,17 @@ set extra_float_digits = :prev_extra_float_digits;
 set datestyle = :prev_datestyle;
 drop table tgen.t_roundtrip;
 
--- invalid: the column has atthasmissing
--- intentionally left behind for pg_dump/pg_restore tests
+-- invalid: the column has atthasmissing/attmissingval
 create table tgen.t_missingval (a int);
 insert into tgen.t_missingval select generate_series(1, 3);
 alter table tgen.t_missingval add column b int default 42;
 insert into tgen.t_missingval (a) values (4);
+alter table tgen.t_missingval alter b drop default;
 alter table tgen.t_missingval add constraint chk_gen
   check (pg_datum_image_equal(b, case when a < 5 then 42 else a * 2 end));
 insert into tgen.t_missingval (a, b) values (5, 10);
 alter table tgen.t_missingval alter b add generated using constraint chk_gen stored;
+drop table tgen.t_missingval;
 
 -- check that we use exactly the same expression as when the constraint was
 -- added

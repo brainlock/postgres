@@ -330,7 +330,11 @@ WITH ( MODULUS <replaceable class="parameter">numeric_literal</replaceable>, REM
 
      <para>
       Note: the column <replaceable class="parameter">column_name</replaceable>
-      must be defined without a <literal>DEFAULT</literal> value.
+      must be defined without a <literal>DEFAULT</literal> whose value has not
+      been applied to the table yet (see
+      <xref linkend="sql-altertable-notes"/>). Add the column without a
+      <literal>DEFAULT</literal> before backfilling it, or rewrite the table
+      first, for example with <command>REPACK (CONCURRENTLY)</command>.
      </para>
     </listitem>
    </varlistentry>
